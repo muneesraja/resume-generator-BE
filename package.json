@@ -6,6 +6,10 @@
   "devDependencies": {
     "@types/bun": "latest"
   },
+  "scripts": {
+    "start": "bun run src/server.ts",
+    "dev": "bun run src/server.ts --watch"
+  },
   "peerDependencies": {
     "typescript": "^5"
   },

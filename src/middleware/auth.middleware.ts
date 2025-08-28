@@ -21,7 +21,7 @@ export const authMiddleware = async (context: Context) => {
     if (bypassToken === serverConfig.devBypass.token) {
       logger.info('Development bypass authentication successful', {
         email: serverConfig.devBypass.email,
-        path: context.path,
+        path: context.request.url,
       })
       
       // Set user context for development bypass
@@ -76,13 +76,13 @@ export const authMiddleware = async (context: Context) => {
     logger.info('JWT authentication successful', {
       userId: decoded.sub,
       email: decoded.email,
-      path: context.path,
+      path: context.request.url,
     })
     
   } catch (error) {
     logger.error('Authentication failed', {
       error: error instanceof Error ? error.message : 'Unknown error',
-      path: context.path,
+      path: context.request.url,
     })
     
     throw new Error('Invalid or expired token')

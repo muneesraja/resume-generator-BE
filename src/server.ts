@@ -9,7 +9,6 @@ import { errorHandler } from './middleware/error.middleware'
 import { logger } from './utils/logger'
 
 const app = new Elysia({
-  prefix: '/api/v1',
   serve: {
     maxRequestBodySize: 1024 * 1024 * 5, // 5MB
   },
@@ -47,20 +46,6 @@ app.onRequest(({ request }) => {
   })
 })
 
-// Public routes (no authentication required)
-app.group('/auth', (app) => app.use(authRoutes))
-
-// Protected routes (authentication required)
-app.guard(
-  {
-    beforeHandle: authMiddleware,
-  },
-  (app) =>
-    app
-      .group('/users', (app) => app.use(userRoutes))
-      // Add more protected route groups here
-)
-
 // Health check endpoint
 app.get('/health', () => ({
   success: true,
@@ -68,6 +53,24 @@ app.get('/health', () => ({
   timestamp: new Date().toISOString(),
   environment: serverConfig.nodeEnv,
 }))
+
+// API routes with prefix
+app.group('/api/v1', (app) => {
+  // Public routes (no authentication required)
+  app.group('/auth', (app) => app.use(authRoutes))
+
+  // Protected routes (authentication required)
+  app.guard(
+    {
+      beforeHandle: authMiddleware,
+    },
+    (app) =>
+      app
+        .group('/users', (app) => app.use(userRoutes))
+        // Add more protected route groups here
+  )
+  return app
+})
 
 // Start server
 app.listen(serverConfig.port, () => {
