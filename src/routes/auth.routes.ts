@@ -33,6 +33,36 @@ export const authRoutes = new Elysia()
       body: t.Object({
         redirect_url: t.String(),
       }),
+      detail: {
+        tags: ['Authentication'],
+        summary: 'Initiate Google OAuth',
+        description: 'Start the Google OAuth authentication flow',
+        responses: {
+          200: {
+            description: 'OAuth URL generated successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        oauth_url: { type: 'string' },
+                        provider: { type: 'string' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          400: {
+            description: 'Bad request - redirect URL required',
+          },
+        },
+      },
     }
   )
 
@@ -95,6 +125,53 @@ export const authRoutes = new Elysia()
         code: t.String(),
         state: t.Optional(t.String()),
       }),
+      detail: {
+        tags: ['Authentication'],
+        summary: 'Handle OAuth callback',
+        description: 'Process the OAuth callback and generate JWT tokens',
+        responses: {
+          200: {
+            description: 'Authentication successful',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        user: {
+                          type: 'object',
+                          properties: {
+                            id: { type: 'string' },
+                            email: { type: 'string' },
+                            display_name: { type: 'string' },
+                            avatar_url: { type: 'string', nullable: true },
+                            created_at: { type: 'string' },
+                            is_active: { type: 'boolean' },
+                          },
+                        },
+                        tokens: {
+                          type: 'object',
+                          properties: {
+                            access_token: { type: 'string' },
+                            refresh_token: { type: 'string' },
+                            expires_in: { type: 'number' },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          400: {
+            description: 'Bad request - authorization code required',
+          },
+        },
+      },
     }
   )
 
@@ -129,6 +206,36 @@ export const authRoutes = new Elysia()
       body: t.Object({
         refresh_token: t.String(),
       }),
+      detail: {
+        tags: ['Authentication'],
+        summary: 'Refresh access token',
+        description: 'Generate a new access token using a valid refresh token',
+        responses: {
+          200: {
+            description: 'Token refreshed successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        access_token: { type: 'string' },
+                        expires_in: { type: 'number' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          400: {
+            description: 'Bad request - refresh token required',
+          },
+        },
+      },
     }
   )
 
@@ -165,6 +272,27 @@ export const authRoutes = new Elysia()
       body: t.Object({
         refresh_token: t.Optional(t.String()),
       }),
+      detail: {
+        tags: ['Authentication'],
+        summary: 'Logout user',
+        description: 'Sign out the user and revoke tokens',
+        responses: {
+          200: {
+            description: 'Logout successful',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    message: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
     }
   )
 
@@ -225,6 +353,54 @@ export const authRoutes = new Elysia()
       body: t.Object({
         bypass_token: t.String(),
       }),
+      detail: {
+        tags: ['Authentication'],
+        summary: 'Development bypass authentication',
+        description: 'Bypass authentication for development purposes (development mode only)',
+        responses: {
+          200: {
+            description: 'Development authentication successful',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        user: {
+                          type: 'object',
+                          properties: {
+                            id: { type: 'string' },
+                            email: { type: 'string' },
+                            display_name: { type: 'string' },
+                            avatar_url: { type: 'string', nullable: true },
+                            created_at: { type: 'string' },
+                            is_active: { type: 'boolean' },
+                            is_development_bypass: { type: 'boolean' },
+                          },
+                        },
+                        tokens: {
+                          type: 'object',
+                          properties: {
+                            access_token: { type: 'string' },
+                            refresh_token: { type: 'string' },
+                            expires_in: { type: 'number' },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          400: {
+            description: 'Bad request - bypass token required or invalid',
+          },
+        },
+      },
     }
   )
 
@@ -260,5 +436,44 @@ export const authRoutes = new Elysia()
       body: t.Object({
         token: t.String(),
       }),
+      detail: {
+        tags: ['Authentication'],
+        summary: 'Verify access token',
+        description: 'Verify if an access token is valid and get user information',
+        responses: {
+          200: {
+            description: 'Token is valid',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        user: {
+                          type: 'object',
+                          properties: {
+                            id: { type: 'string' },
+                            email: { type: 'string' },
+                          },
+                        },
+                        expires_at: { type: 'string', format: 'date-time', nullable: true },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          400: {
+            description: 'Bad request - token required',
+          },
+          401: {
+            description: 'Unauthorized - invalid token',
+          },
+        },
+      },
     }
   )

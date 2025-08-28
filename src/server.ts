@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia'
 import { cors } from '@elysiajs/cors'
 import { jwt } from '@elysiajs/jwt'
+import { swagger } from '@elysiajs/swagger'
 import { serverConfig } from './config/server.config'
 import { authRoutes } from './routes/auth.routes'
 import { userRoutes } from './routes/user.routes'
@@ -20,6 +21,36 @@ app.use(cors({
   credentials: serverConfig.cors.credentials,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+}))
+
+// Swagger configuration
+app.use(swagger({
+  documentation: {
+    info: {
+      title: 'AI Resume Builder API',
+      description: 'Backend API for AI-powered resume creation and management',
+      version: '1.0.0',
+    },
+    tags: [
+      { name: 'Health', description: 'Health check endpoints' },
+      { name: 'Authentication', description: 'User authentication endpoints' },
+      { name: 'Users', description: 'User management endpoints' },
+    ],
+    security: [
+      {
+        bearerAuth: [],
+      },
+    ],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+        },
+      },
+    },
+  },
 }))
 
 // JWT configuration
@@ -52,7 +83,31 @@ app.get('/health', () => ({
   message: 'Server is running',
   timestamp: new Date().toISOString(),
   environment: serverConfig.nodeEnv,
-}))
+}), {
+  detail: {
+    tags: ['Health'],
+    summary: 'Health check',
+    description: 'Check if the server is running and healthy',
+    responses: {
+      200: {
+        description: 'Server is healthy',
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                success: { type: 'boolean' },
+                message: { type: 'string' },
+                timestamp: { type: 'string', format: 'date-time' },
+                environment: { type: 'string' },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+})
 
 // API routes with prefix
 app.group('/api/v1', (app) => {

@@ -66,6 +66,64 @@ export const userRoutes = new Elysia()
         logger.error('Get user profile failed', { error: error instanceof Error ? error.message : 'Unknown error' })
         throw error
       }
+    },
+    {
+      detail: {
+        tags: ['Users'],
+        summary: 'Get user profile',
+        description: 'Retrieve the authenticated user\'s profile information',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: {
+            description: 'User profile retrieved successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string' },
+                        email: { type: 'string' },
+                        display_name: { type: 'string' },
+                        avatar_url: { type: 'string', nullable: true },
+                        profile: {
+                          type: 'object',
+                          properties: {
+                            first_name: { type: 'string' },
+                            last_name: { type: 'string' },
+                            phone: { type: 'string' },
+                            location: { type: 'string' },
+                            bio: { type: 'string' },
+                          },
+                        },
+                        preferences: {
+                          type: 'object',
+                          properties: {
+                            theme_settings: { type: 'object' },
+                            notification_settings: { type: 'object' },
+                            export_settings: { type: 'object' },
+                          },
+                        },
+                        created_at: { type: 'string', format: 'date-time' },
+                        updated_at: { type: 'string', format: 'date-time' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          401: {
+            description: 'Unauthorized - authentication required',
+          },
+          404: {
+            description: 'User profile not found',
+          },
+        },
+      },
     }
   )
 
@@ -79,7 +137,7 @@ export const userRoutes = new Elysia()
         if (isDevelopmentBypass(context)) {
           // Mock update for development bypass
           logger.info('Development bypass profile update', { userId: user.userId })
-          
+
           return {
             success: true,
             data: {
@@ -127,6 +185,45 @@ export const userRoutes = new Elysia()
           bio: t.Optional(t.String()),
         }),
       }),
+      detail: {
+        tags: ['Users'],
+        summary: 'Update user profile',
+        description: 'Update the authenticated user\'s profile information',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: {
+            description: 'User profile updated successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string' },
+                        email: { type: 'string' },
+                        display_name: { type: 'string' },
+                        avatar_url: { type: 'string', nullable: true },
+                        profile: { type: 'object' },
+                        created_at: { type: 'string', format: 'date-time' },
+                        updated_at: { type: 'string', format: 'date-time' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          400: {
+            description: 'Bad request - profile data required',
+          },
+          401: {
+            description: 'Unauthorized - authentication required',
+          },
+        },
+      },
     }
   )
 
@@ -140,7 +237,7 @@ export const userRoutes = new Elysia()
         if (isDevelopmentBypass(context)) {
           // Mock update for development bypass
           logger.info('Development bypass preferences update', { userId: user.userId })
-          
+
           return {
             success: true,
             data: body.preferences,
@@ -156,7 +253,7 @@ export const userRoutes = new Elysia()
         // Update user preferences in database
         // This would typically be stored in a separate preferences table
         // For now, we'll just log and return success
-        logger.info('User preferences updated successfully', { 
+        logger.info('User preferences updated successfully', {
           userId: user.userId,
           preferences,
         })
@@ -192,6 +289,34 @@ export const userRoutes = new Elysia()
           })),
         }),
       }),
+      detail: {
+        tags: ['Users'],
+        summary: 'Update user preferences',
+        description: 'Update the authenticated user\'s preferences and settings',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: {
+            description: 'User preferences updated successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: { type: 'object' },
+                  },
+                },
+              },
+            },
+          },
+          400: {
+            description: 'Bad request - preferences data required',
+          },
+          401: {
+            description: 'Unauthorized - authentication required',
+          },
+        },
+      },
     }
   )
 
@@ -205,7 +330,7 @@ export const userRoutes = new Elysia()
         if (isDevelopmentBypass(context)) {
           // Mock delete for development bypass
           logger.info('Development bypass account deletion', { userId: user.userId })
-          
+
           return {
             success: true,
             message: 'Account successfully deleted',
@@ -238,6 +363,31 @@ export const userRoutes = new Elysia()
       body: t.Object({
         password: t.Optional(t.String()),
       }),
+      detail: {
+        tags: ['Users'],
+        summary: 'Delete user account',
+        description: 'Permanently delete the authenticated user\'s account and all associated data',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: {
+            description: 'Account deleted successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    message: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          401: {
+            description: 'Unauthorized - authentication required',
+          },
+        },
+      },
     }
   )
 
@@ -280,5 +430,40 @@ export const userRoutes = new Elysia()
         logger.error('Get user stats failed', { error: error instanceof Error ? error.message : 'Unknown error' })
         throw error
       }
+    },
+    {
+      detail: {
+        tags: ['Users'],
+        summary: 'Get user statistics',
+        description: 'Retrieve the authenticated user\'s activity statistics and account information',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: {
+            description: 'User statistics retrieved successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        total_resumes: { type: 'number' },
+                        total_downloads: { type: 'number' },
+                        last_login: { type: 'string', format: 'date-time' },
+                        account_created: { type: 'string', format: 'date-time' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          401: {
+            description: 'Unauthorized - authentication required',
+          },
+        },
+      },
     }
   )
