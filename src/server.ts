@@ -112,7 +112,10 @@ app.get('/health', () => ({
 // API routes with prefix
 app.group('/api/v1', (app) => {
   // Public routes (no authentication required)
-  app.group('/auth', (app) => app.use(authRoutes))
+  app.group('/auth', (app) => {
+    logger.info('Registering auth routes at /api/v1/auth')
+    return app.use(authRoutes)
+  })
 
   // Protected routes (authentication required)
   app.guard(

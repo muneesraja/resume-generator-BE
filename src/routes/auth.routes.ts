@@ -6,13 +6,344 @@ import { logger } from '../utils/logger'
 
 export const authRoutes = new Elysia()
   .post(
+    '/register',
+    async ({ body, error }) => {
+      try {
+        const { email, password, display_name } = body as {
+          email: string;
+          password: string;
+          display_name?: string
+        }
+
+        if (!email || !password) {
+          return error(400, {
+            success: false,
+            error: {
+              code: 'BAD_REQUEST',
+              message: 'Email and password are required'
+            }
+          })
+        }
+
+        if (password.length < 6) {
+          return error(400, {
+            success: false,
+            error: {
+              code: 'BAD_REQUEST',
+              message: 'Password must be at least 6 characters long'
+            }
+          })
+        }
+
+        // Register user with Supabase
+        const { user, session } = await supabaseService.signUp(email, password, display_name)
+
+        if (!user || !user.email) {
+          return error(400, {
+            success: false,
+            error: {
+              code: 'BAD_REQUEST',
+              message: 'Failed to create user account'
+            }
+          })
+        }
+
+        // Create user profile
+        await supabaseService.upsertUserProfile(user)
+
+        // Generate JWT tokens
+        const tokenPair = jwtService.generateTokenPair({
+          sub: user.id,
+          email: user.email,
+        })
+
+        logger.info('User registered successfully', {
+          userId: user.id,
+          email: user.email,
+        })
+
+        return {
+          success: true,
+          data: {
+            user: {
+              id: user.id,
+              email: user.email,
+              display_name: user.user_metadata?.display_name || display_name || user.email?.split('@')[0],
+              avatar_url: user.user_metadata?.avatar_url,
+              created_at: user.created_at,
+              is_active: true,
+              email_confirmed: !!user.email_confirmed_at,
+            },
+            tokens: {
+              access_token: tokenPair.accessToken,
+              refresh_token: tokenPair.refreshToken,
+              expires_in: tokenPair.expiresIn,
+            },
+          },
+        }
+      } catch (err) {
+        logger.error('User registration failed', { error: err instanceof Error ? err.message : 'Unknown error' })
+
+        // Check for specific Supabase errors
+        if (err instanceof Error) {
+          if (err.message.includes('User already registered')) {
+            return error(409, {
+              success: false,
+              error: {
+                code: 'CONFLICT',
+                message: 'User with this email already exists'
+              }
+            })
+          }
+          if (err.message.includes('Password should be at least')) {
+            return error(400, {
+              success: false,
+              error: {
+                code: 'BAD_REQUEST',
+                message: 'Password does not meet requirements'
+              }
+            })
+          }
+          if (err.message.includes('Invalid email')) {
+            return error(400, {
+              success: false,
+              error: {
+                code: 'BAD_REQUEST',
+                message: 'Invalid email format'
+              }
+            })
+          }
+        }
+
+        // For other unexpected errors, return 500
+        return error(500, {
+          success: false,
+          error: {
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'An unexpected error occurred during registration'
+          }
+        })
+      }
+    },
+    {
+      body: t.Object({
+        email: t.String({ format: 'email' }),
+        password: t.String({ minLength: 6 }),
+        display_name: t.Optional(t.String()),
+      }),
+      detail: {
+        tags: ['Authentication'],
+        summary: 'Register new user',
+        description: 'Create a new user account with email and password',
+        responses: {
+          200: {
+            description: 'User registered successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        user: {
+                          type: 'object',
+                          properties: {
+                            id: { type: 'string' },
+                            email: { type: 'string' },
+                            display_name: { type: 'string' },
+                            avatar_url: { type: 'string', nullable: true },
+                            created_at: { type: 'string' },
+                            is_active: { type: 'boolean' },
+                            email_confirmed: { type: 'boolean' },
+                          },
+                        },
+                        tokens: {
+                          type: 'object',
+                          properties: {
+                            access_token: { type: 'string' },
+                            refresh_token: { type: 'string' },
+                            expires_in: { type: 'number' },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          400: {
+            description: 'Bad request - invalid email or password requirements',
+          },
+          409: {
+            description: 'Conflict - user already exists',
+          },
+        },
+      },
+    }
+  )
+
+  .post(
+    '/login',
+    async ({ body, error }) => {
+      try {
+        const { email, password } = body as { email: string; password: string }
+
+        if (!email || !password) {
+          return error(400, {
+            success: false,
+            error: {
+              code: 'BAD_REQUEST',
+              message: 'Email and password are required'
+            }
+          })
+        }
+
+        // Sign in user with Supabase
+        const { user, session } = await supabaseService.signIn(email, password)
+
+        if (!user || !user.email) {
+          return error(401, {
+            success: false,
+            error: {
+              code: 'UNAUTHORIZED',
+              message: 'Invalid email or password'
+            }
+          })
+        }
+
+        // Update user profile
+        await supabaseService.upsertUserProfile(user)
+
+        // Generate JWT tokens
+        const tokenPair = jwtService.generateTokenPair({
+          sub: user.id,
+          email: user.email,
+        })
+
+        logger.info('User logged in successfully', {
+          userId: user.id,
+          email: user.email,
+        })
+
+        return {
+          success: true,
+          data: {
+            user: {
+              id: user.id,
+              email: user.email,
+              display_name: user.user_metadata?.display_name || user.email?.split('@')[0],
+              avatar_url: user.user_metadata?.avatar_url,
+              created_at: user.created_at,
+              is_active: true,
+              email_confirmed: !!user.email_confirmed_at,
+            },
+            tokens: {
+              access_token: tokenPair.accessToken,
+              refresh_token: tokenPair.refreshToken,
+              expires_in: tokenPair.expiresIn,
+            },
+          },
+        }
+      } catch (err) {
+        logger.error('User login failed', { error: err instanceof Error ? err.message : 'Unknown error' })
+
+        // Check if it's a Supabase auth error
+        if (err instanceof Error && err.message.includes('Invalid login credentials')) {
+          return error(401, {
+            success: false,
+            error: {
+              code: 'UNAUTHORIZED',
+              message: 'Invalid email or password'
+            }
+          })
+        }
+
+        // For other unexpected errors, return 500
+        return error(500, {
+          success: false,
+          error: {
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'An unexpected error occurred during login'
+          }
+        })
+      }
+    },
+    {
+      body: t.Object({
+        email: t.String({ format: 'email' }),
+        password: t.String(),
+      }),
+      detail: {
+        tags: ['Authentication'],
+        summary: 'Login user',
+        description: 'Authenticate user with email and password',
+        responses: {
+          200: {
+            description: 'User authenticated successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        user: {
+                          type: 'object',
+                          properties: {
+                            id: { type: 'string' },
+                            email: { type: 'string' },
+                            display_name: { type: 'string' },
+                            avatar_url: { type: 'string', nullable: true },
+                            created_at: { type: 'string' },
+                            is_active: { type: 'boolean' },
+                            email_confirmed: { type: 'boolean' },
+                          },
+                        },
+                        tokens: {
+                          type: 'object',
+                          properties: {
+                            access_token: { type: 'string' },
+                            refresh_token: { type: 'string' },
+                            expires_in: { type: 'number' },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          400: {
+            description: 'Bad request - email and password required',
+          },
+          401: {
+            description: 'Unauthorized - invalid credentials',
+          },
+        },
+      },
+    }
+  )
+
+  .post(
     '/google',
-    async ({ body }) => {
+    async ({ body, error }) => {
       try {
         const { redirect_url } = body as { redirect_url: string }
 
         if (!redirect_url) {
-          throw new Error('Redirect URL is required')
+          return error(400, {
+            success: false,
+            error: {
+              code: 'BAD_REQUEST',
+              message: 'Redirect URL is required'
+            }
+          })
         }
 
         const result = await supabaseService.signInWithGoogle(redirect_url)
@@ -24,9 +355,15 @@ export const authRoutes = new Elysia()
             provider: 'google',
           },
         }
-      } catch (error) {
-        logger.error('Google OAuth initiation failed', { error: error instanceof Error ? error.message : 'Unknown error' })
-        throw error
+      } catch (err) {
+        logger.error('Google OAuth initiation failed', { error: err instanceof Error ? err.message : 'Unknown error' })
+        return error(500, {
+          success: false,
+          error: {
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Failed to initiate Google OAuth'
+          }
+        })
       }
     },
     {
@@ -68,19 +405,31 @@ export const authRoutes = new Elysia()
 
   .post(
     '/callback',
-    async ({ body }) => {
+    async ({ body, error }) => {
       try {
         const { code, state } = body as { code: string; state?: string }
 
         if (!code) {
-          throw new Error('Authorization code is required')
+          return error(400, {
+            success: false,
+            error: {
+              code: 'BAD_REQUEST',
+              message: 'Authorization code is required'
+            }
+          })
         }
 
         // Handle OAuth callback
         const { user, session } = await supabaseService.handleOAuthCallback(code)
 
         if (!user || !user.email) {
-          throw new Error('Failed to get user information from OAuth callback')
+          return error(400, {
+            success: false,
+            error: {
+              code: 'BAD_REQUEST',
+              message: 'Failed to get user information from OAuth callback'
+            }
+          })
         }
 
         // Create or update user profile
@@ -115,9 +464,15 @@ export const authRoutes = new Elysia()
             },
           },
         }
-      } catch (error) {
-        logger.error('OAuth callback handling failed', { error: error instanceof Error ? error.message : 'Unknown error' })
-        throw error
+      } catch (err) {
+        logger.error('OAuth callback handling failed', { error: err instanceof Error ? err.message : 'Unknown error' })
+        return error(500, {
+          success: false,
+          error: {
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'OAuth callback processing failed'
+          }
+        })
       }
     },
     {
@@ -177,12 +532,18 @@ export const authRoutes = new Elysia()
 
   .post(
     '/refresh',
-    async ({ body }) => {
+    async ({ body, error }) => {
       try {
         const { refresh_token } = body as { refresh_token: string }
 
         if (!refresh_token) {
-          throw new Error('Refresh token is required')
+          return error(400, {
+            success: false,
+            error: {
+              code: 'BAD_REQUEST',
+              message: 'Refresh token is required'
+            }
+          })
         }
 
         // Refresh token pair
@@ -197,9 +558,27 @@ export const authRoutes = new Elysia()
             expires_in: tokenPair.expiresIn,
           },
         }
-      } catch (error) {
-        logger.error('Token refresh failed', { error: error instanceof Error ? error.message : 'Unknown error' })
-        throw error
+      } catch (err) {
+        logger.error('Token refresh failed', { error: err instanceof Error ? err.message : 'Unknown error' })
+
+        // Check if it's a JWT error (invalid/expired token)
+        if (err instanceof Error && (err.message.includes('invalid') || err.message.includes('expired'))) {
+          return error(401, {
+            success: false,
+            error: {
+              code: 'UNAUTHORIZED',
+              message: 'Invalid or expired refresh token'
+            }
+          })
+        }
+
+        return error(500, {
+          success: false,
+          error: {
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Token refresh failed'
+          }
+        })
       }
     },
     {
@@ -241,7 +620,7 @@ export const authRoutes = new Elysia()
 
   .post(
     '/logout',
-    async ({ body }) => {
+    async ({ body, error }) => {
       try {
         const { refresh_token } = body as { refresh_token?: string }
 
@@ -250,9 +629,9 @@ export const authRoutes = new Elysia()
           try {
             const decoded = jwtService.verifyRefreshToken(refresh_token)
             logger.info('User logged out', { userId: decoded.sub })
-          } catch (error) {
+          } catch (err) {
             // Continue with logout even if token verification fails
-            logger.warn('Failed to verify refresh token during logout', { error: error instanceof Error ? error.message : 'Unknown error' })
+            logger.warn('Failed to verify refresh token during logout', { error: err instanceof Error ? err.message : 'Unknown error' })
           }
         }
 
@@ -263,9 +642,15 @@ export const authRoutes = new Elysia()
           success: true,
           message: 'Successfully logged out',
         }
-      } catch (error) {
-        logger.error('Logout failed', { error: error instanceof Error ? error.message : 'Unknown error' })
-        throw error
+      } catch (err) {
+        logger.error('Logout failed', { error: err instanceof Error ? err.message : 'Unknown error' })
+        return error(500, {
+          success: false,
+          error: {
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Logout failed'
+          }
+        })
       }
     },
     {
@@ -299,20 +684,38 @@ export const authRoutes = new Elysia()
   // Development bypass endpoint (only available in development mode)
   .post(
     '/dev-bypass',
-    async ({ body }) => {
+    async ({ body, error }) => {
       try {
         if (!serverConfig.devBypass.enabled) {
-          throw new Error('Development bypass is not enabled')
+          return error(403, {
+            success: false,
+            error: {
+              code: 'FORBIDDEN',
+              message: 'Development bypass is not enabled'
+            }
+          })
         }
 
         const { bypass_token } = body as { bypass_token: string }
 
         if (!bypass_token) {
-          throw new Error('Bypass token is required')
+          return error(400, {
+            success: false,
+            error: {
+              code: 'BAD_REQUEST',
+              message: 'Bypass token is required'
+            }
+          })
         }
 
         if (bypass_token !== serverConfig.devBypass.token) {
-          throw new Error('Invalid bypass token')
+          return error(401, {
+            success: false,
+            error: {
+              code: 'UNAUTHORIZED',
+              message: 'Invalid bypass token'
+            }
+          })
         }
 
         // Generate JWT tokens for development bypass
@@ -344,9 +747,15 @@ export const authRoutes = new Elysia()
             },
           },
         }
-      } catch (error) {
-        logger.error('Development bypass authentication failed', { error: error instanceof Error ? error.message : 'Unknown error' })
-        throw error
+      } catch (err) {
+        logger.error('Development bypass authentication failed', { error: err instanceof Error ? err.message : 'Unknown error' })
+        return error(500, {
+          success: false,
+          error: {
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Development bypass failed'
+          }
+        })
       }
     },
     {
@@ -407,12 +816,18 @@ export const authRoutes = new Elysia()
   // Verify token endpoint
   .post(
     '/verify',
-    async ({ body }) => {
+    async ({ body, error }) => {
       try {
         const { token } = body as { token: string }
 
         if (!token) {
-          throw new Error('Token is required')
+          return error(400, {
+            success: false,
+            error: {
+              code: 'BAD_REQUEST',
+              message: 'Token is required'
+            }
+          })
         }
 
         const decoded = jwtService.verifyAccessToken(token)
@@ -427,9 +842,27 @@ export const authRoutes = new Elysia()
             expires_at: decoded.exp ? new Date(decoded.exp * 1000).toISOString() : null,
           },
         }
-      } catch (error) {
-        logger.error('Token verification failed', { error: error instanceof Error ? error.message : 'Unknown error' })
-        throw error
+      } catch (err) {
+        logger.error('Token verification failed', { error: err instanceof Error ? err.message : 'Unknown error' })
+
+        // Check if it's a JWT error (invalid/expired token)
+        if (err instanceof Error && (err.message.includes('invalid') || err.message.includes('expired'))) {
+          return error(401, {
+            success: false,
+            error: {
+              code: 'UNAUTHORIZED',
+              message: 'Invalid or expired token'
+            }
+          })
+        }
+
+        return error(500, {
+          success: false,
+          error: {
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Token verification failed'
+          }
+        })
       }
     },
     {
